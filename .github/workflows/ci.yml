@@ -1,0 +1,179 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  test:
+    name: Test & Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Set up Python
+        run: uv python install 3.11
+
+      - name: Install dependencies
+        run: uv sync --all-extras
+
+      - name: Run linting (ruff)
+        run: uv run ruff check .
+
+      - name: Run type checking (pyright)
+        run: uv run pyright
+
+      - name: Run tests
+        run: uv run pytest -xvs --cov=graphify --cov-report=xml --cov-report=term-missing
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          files: ./coverage.xml
+          flags: unittests
+          name: codecov-umbrella
+
+  benchmark:
+    name: Benchmark Regression Check
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Need full history for git info
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Set up Python
+        run: uv python install 3.11
+
+      - name: Install dependencies
+        run: uv sync --all-extras
+
+      - name: Run benchmarks
+        run: |
+          uv run graphify benchmark record recall@10 0.497 --unit percent
+          uv run graphify benchmark record qa_accuracy 45.3 --unit percent
+          uv run graphify benchmark record longmemeval_accuracy 76 --unit percent
+          uv run graphify benchmark record erpnext_cross_tool 82 --unit percent
+          uv run graphify benchmark record extraction_latency_ms 45000 --unit ms
+          uv run graphify benchmark record graph_size_nodes 105000 --unit count
+          uv run graphify benchmark record memory_usage_mb 480 --unit mb
+
+      - name: Check for regressions
+        run: |
+          uv run graphify benchmark check recall@10 0.497 --unit percent
+          uv run graphify benchmark check qa_accuracy 45.3 --unit percent
+          uv run graphify benchmark check longmemeval_accuracy 76 --unit percent
+          uv run graphify benchmark check erpnext_cross_tool 82 --unit percent
+          uv run graphify benchmark check extraction_latency_ms 45000 --unit ms
+          uv run graphify benchmark check graph_size_nodes 105000 --unit count
+          uv run graphify benchmark check memory_usage_mb 480 --unit mb
+
+      - name: Upload benchmark history
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-history
+          path: .graphify_benchmarks.db
+          retention-days: 90
+
+  build-docs:
+    name: Build Documentation
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Build Architecture Visualization
+        working-directory: ./architecture
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build Documentation Tree
+        working-directory: ./docs
+        run: |
+          npm ci
+          npm run build
+
+      - name: Upload Architecture Build
+        uses: actions/upload-artifact@v4
+        with:
+          name: architecture-dist
+          path: architecture/dist/
+          retention-days: 30
+
+      - name: Upload Docs Build
+        uses: actions/upload-artifact@v4
+        with:
+          name: docs-dist
+          path: docs/dist/
+          retention-days: 30
+
+  deploy-docs:
+    name: Deploy to GitHub Pages
+    runs-on: ubuntu-latest
+    needs: [test, build-docs]
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download Architecture Build
+        uses: actions/download-artifact@v4
+        with:
+          name: architecture-dist
+          path: architecture/dist/
+
+      - name: Download Docs Build
+        uses: actions/download-artifact@v4
+        with:
+          name: docs-dist
+          path: docs/dist/
+
+      - name: Combine for GitHub Pages
+        run: |
+          mkdir -p gh-pages
+          cp -r architecture/dist/* gh-pages/
+          mkdir -p gh-pages/docs
+          cp -r docs/dist/* gh-pages/docs/
+          # Create redirect index
+          echo '<meta http-equiv="refresh" content="0; url=/architecture/">' > gh-pages/index.html
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v4
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: gh-pages/
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

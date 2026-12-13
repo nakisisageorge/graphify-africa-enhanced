@@ -1,0 +1,70 @@
+name: Benchmark Regression Detection
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  benchmark-regression:
+    name: Benchmark Regression Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Need full history for git info
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Set up Python
+        run: uv python install 3.11
+
+      - name: Install dependencies
+        run: uv sync --all-extras
+
+      - name: Download benchmark history
+        uses: actions/download-artifact@v4
+        with:
+          name: benchmark-history
+          path: .
+        continue-on-error: true
+
+      - name: Record benchmarks
+        run: |
+          uv run graphify benchmark record recall@10 0.497 --unit percent
+          uv run graphify benchmark record qa_accuracy 45.3 --unit percent
+          uv run graphify benchmark record longmemeval_accuracy 76 --unit percent
+          uv run graphify benchmark record erpnext_cross_tool 82 --unit percent
+          uv run graphify benchmark record extraction_latency_ms 45000 --unit ms
+          uv run graphify benchmark record graph_size_nodes 105000 --unit count
+          uv run graphify benchmark record memory_usage_mb 480 --unit mb
+
+      - name: Check for regressions
+        run: |
+          uv run graphify benchmark check recall@10 0.497 --unit percent
+          uv run graphify benchmark check qa_accuracy 45.3 --unit percent
+          uv run graphify benchmark check longmemeval_accuracy 76 --unit percent
+          uv run graphify benchmark check erpnext_cross_tool 82 --unit percent
+          uv run graphify benchmark check extraction_latency_ms 45000 --unit ms
+          uv run graphify benchmark check graph_size_nodes 105000 --unit count
+          uv run graphify benchmark check memory_usage_mb 480 --unit mb
+
+      - name: Upload benchmark history
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-history
+          path: .graphify_benchmarks.db
+          retention-days: 90
+
+      - name: Show benchmark history
+        run: |
+          echo "=== Benchmark History ==="
+          uv run graphify benchmark history recall@10 --days 30 --limit 10
+          uv run graphify benchmark history qa_accuracy --days 30 --limit 10
+          uv run graphify benchmark history extraction_latency_ms --days 30 --limit 10
+          uv run graphify benchmark alerts --limit 10

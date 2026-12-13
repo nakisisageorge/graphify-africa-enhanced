@@ -1,0 +1,113 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release:
+    name: Create Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Set up Python
+        run: uv python install 3.11
+
+      - name: Install dependencies
+        run: uv sync --all-extras
+
+      - name: Run tests
+        run: uv run pytest -xvs
+
+      - name: Extract version from tag
+        id: version
+        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+
+      - name: Update version in pyproject.toml
+        run: |
+          sed -i "s/version = \".*\"/version = \"${{ steps.version.outputs.VERSION }}\"/" pyproject.toml
+
+      - name: Build package
+        run: uv build
+
+      - name: Generate SBOM
+        run: |
+          uv run cyclonedx-py -o sbom.json --format json
+          uv run cyclonedx-py -o sbom.xml --format xml
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ github.ref }}
+          name: Graphify Africa Enhanced ${{ steps.version.outputs.VERSION }}
+          body: |
+            ## Graphify Africa Enhanced ${{ steps.version.outputs.VERSION }}
+
+            Substantially enhanced fork of Graphify-Labs/graphify adding African domain intelligence, benchmark regression detection, interactive architecture visualization, and professional documentation suite.
+
+            ### Key Features
+            - **African Domain Intelligence**: 18+ mobile money providers, 11 regulatory frameworks, healthcare interop
+            - **Enhanced MCP Server**: 6 new African tools (mobile money, currency, FinTech, regulatory, USSD, healthcare)
+            - **Benchmark Regression Detection**: SQLite-backed history, 5% threshold, CI integration
+            - **Interactive Architecture Visualization**: React Flow with 8 views, 30+ nodes
+            - **Professional Documentation**: DESIGN_DOCUMENT, PORTFOLIO_CASE_STUDY, BEFORE_AFTER, Interactive Tree
+            - **Hardened CI/CD**: TruffleHog, Semgrep, CycloneDX SBOM, OSV, License Check, Dependency Review
+
+            ### Assets
+            - `graphifyy-${{ steps.version.outputs.VERSION }}-py3-none-any.whl` — Universal wheel
+            - `graphifyy-${{ steps.version.outputs.VERSION }}.tar.gz` — Source distribution
+            - `sbom.json` / `sbom.xml` — CycloneDX SBOM
+
+            ### Installation
+            ```bash
+            uv tool install graphifyy==${{ steps.version.outputs.VERSION }}
+            # or
+            pip install graphifyy==${{ steps.version.outputs.VERSION }}
+            ```
+
+            ### Original Project
+            Based on [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify) (Apache-2.0, 160k+ stars)
+
+          draft: false
+          prerelease: false
+          files: |
+            dist/*.whl
+            dist/*.tar.gz
+            sbom.json
+            sbom.xml
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  publish-pypi:
+    name: Publish to PyPI
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist/
+          merge-multiple: true
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          verbose: true
