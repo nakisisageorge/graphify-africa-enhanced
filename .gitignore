@@ -45,6 +45,10 @@ paper/
 # macOS Finder metadata
 .DS_Store
 
+# Architecture visualization node_modules
+architecture/node_modules/
+architecture/package-lock.json
+
 # MSBuild restore/build output: editors with C# tooling restore the fixture
 # .csproj files on open
 tests/fixtures/**/obj/

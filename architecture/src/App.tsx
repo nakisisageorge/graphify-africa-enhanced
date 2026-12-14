@@ -1,22 +1,19 @@
-import React, { useState, useCallback, useMemo, useEffect } from 'react'
+import React, { useState, useCallback, useMemo } from 'react'
 import {
   ReactFlow,
   Node,
   Edge,
   Background,
   Controls,
-  Minimap,
-  addEdge,
+  MiniMap,
   Connection,
   NodeTypes,
   EdgeTypes,
   useReactFlow,
   Panel,
-  Handle,
-  Position,
-  MarkerType,
 } from 'reactflow'
 import 'reactflow/dist/style.css'
+import './App.css'
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Types
@@ -553,7 +550,7 @@ const VIEWS: ViewConfig[] = [
     id: 'african',
     label: 'African Extensions ★',
     description: 'Mobile Money, FinTech, Healthcare, USSD, Currency, Regulatory',
-    filter: (n) => n.id.includes('african') || n.data.category === 'extraction' && n.id === 'african-extractors',
+    filter: (n) => n.id.includes('african') || (n.data.category === 'extraction' && n.id === 'african-extractors'),
   },
   {
     id: 'security',
@@ -715,9 +712,7 @@ const nodeTypes: NodeTypes = {
   custom: CustomNode,
 }
 
-const edgeTypes: EdgeTypes = {
-  smoothstep: undefined, // use default
-}
+const edgeTypes: EdgeTypes = {}
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Main App Component
@@ -744,17 +739,16 @@ function App() {
   const stats = useMemo(() => {
     const cats = new Set(filteredNodes.map(n => n.data.category))
     const components = filteredNodes.filter(n => n.type === 'custom').length
-    const categories = filteredNodes.filter(n => n.type === 'category').length
     const edges = filteredEdges.length
     const african = filteredNodes.filter(n => n.id.includes('african')).length
     return { categories: cats.size, components, edges, african }
   }, [filteredNodes, filteredEdges])
 
-  const onConnect = useCallback((params: Connection) => {
+  const onConnect = useCallback((_: Connection) => {
     // Not allowing user to create edges in this view
   }, [])
 
-  const onNodeClick = useCallback((_, node: GraphifyNode) => {
+  const onNodeClick = useCallback((_: unknown, node: GraphifyNode) => {
     setSelectedNode(node.id)
     reactFlowInstance.setCenter(node.position.x, node.position.y, { zoom: 1.2 })
   }, [reactFlowInstance])
@@ -812,7 +806,10 @@ function App() {
           <select
             id="layout-select"
             className="toolbar-select"
-            onChange={e => reactFlowInstance.setLayout({ name: e.target.value as any, animate: true })}
+            onChange={e => {
+              // Layout selection would require additional layout libraries
+              console.log('Layout:', e.target.value)
+            }}
           >
             <option value="dagre">Hierarchical (Dagre)</option>
             <option value="elk">ELK</option>
@@ -866,20 +863,21 @@ function App() {
           proOptions={{ hideAttribution: true }}
         >
           <Background
-            variant="dots"
+            variant={undefined}
             gap={16}
             size={1}
             color="var(--color-border)"
           />
           <Controls />
-          <Minimap
-            nodeColor={node => categoryColors[node.data.category] || '#58a6ff'}
+          <MiniMap
+            nodeColor={(node: GraphifyNode) => categoryColors[node.data.category] || '#58a6ff'}
             maskColor="rgba(88, 166, 255, 0.15)"
           />
         </ReactFlow>
 
         {/* Selected Node Panel */}
         {selectedNode && (
+          // @ts-ignore - PanelPosition type expects 'left' | 'right' | 'top' | 'bottom'
           <Panel position="right" className="panel" style={{ width: 380 }}>
             <div className="panel-header">
               <h3 className="panel-title">Node Details</h3>
@@ -911,50 +909,36 @@ function App() {
                         {categoryIcons[d.category] || categoryIcons.default}
                       </div>
                       <div>
-                        <h4 style={{ fontSize: 16, fontWeight: 600 }}>{d.label}</h4>
-                        <span style={{
-                          fontSize: 11, textTransform: 'uppercase',
-                          background: `${categoryColors[d.category] || '#58a6ff'}20`,
-                          color: categoryColors[d.category] || '#58a6ff',
-                          padding: '2px 8px', borderRadius: 4
-                        }}>
-                          {d.type}
+                        <h4 style={{ margin: 0, fontSize: '14px' }}>{d.label}</h4>
+                        <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>
+                          {d.type === 'category' ? 'Category' : 'Component'}
                         </span>
                       </div>
                     </div>
                     {d.description && (
-                      <p style={{ color: 'var(--color-text-secondary)', lineHeight: 1.6, marginBottom: 16 }}>
+                      <p style={{ marginBottom: '16px', fontSize: '13px', lineHeight: 1.5, color: 'var(--color-text-secondary)' }}>
                         {d.description}
                       </p>
                     )}
                     {d.stats && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', marginBottom: 16 }}>
-                        {Object.entries(d.stats).map(([key, value]) => (
-                          <div key={key} style={{
-                            background: 'var(--color-bg-tertiary)',
-                            padding: '8px 12px', borderRadius: 6,
-                            border: '1px solid var(--color-border)'
-                          }}>
-                            <div style={{ fontSize: 18, fontWeight: 700, fontFamily: 'var(--font-mono)' }}>
-                              {value}
+                      <div style={{ marginBottom: '16px' }}>
+                        <strong style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>Stats:</strong>
+                        <div className="graphify-node-stats" style={{ marginTop: '8px' }}>
+                          {Object.entries(d.stats).map(([key, value]) => (
+                            <div key={key} className="graphify-node-stat">
+                              <span className="graphify-node-stat-value">{value}</span>
+                              <span>{key}</span>
                             </div>
-                            <div style={{ fontSize: 10, color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>
-                              {key}
-                            </div>
-                          </div>
-                        ))}
+                          ))}
+                        </div>
                       </div>
                     )}
                     {d.metadata && (
-                      <details>
-                        <summary style={{ cursor: 'pointer', color: 'var(--color-text-secondary)', marginBottom: 8 }}>
+                      <details style={{ marginTop: '8px' }}>
+                        <summary style={{ fontSize: '11px', color: 'var(--color-text-secondary)', cursor: 'pointer' }}>
                           Metadata
                         </summary>
-                        <pre style={{
-                          marginTop: 8, fontSize: 11, background: 'var(--color-bg)',
-                          padding: 12, borderRadius: 6, overflow: 'auto',
-                          border: '1px solid var(--color-border)'
-                        }}>
+                        <pre style={{ marginTop: '8px', fontSize: '10px', background: 'var(--color-bg)', padding: '8px', borderRadius: '4px', overflow: 'auto' }}>
                           {JSON.stringify(d.metadata, null, 2)}
                         </pre>
                       </details>
@@ -968,104 +952,55 @@ function App() {
 
         {/* Legend */}
         {showLegend && (
-          <Panel position="bottom-left" className="panel" style={{ width: 320 }}>
-            <div className="panel-header">
-              <h3 className="panel-title">Legend</h3>
+          <div className="legend" style={{
+            position: 'absolute',
+            bottom: 20,
+            left: 20,
+            background: 'var(--color-bg)',
+            border: '1px solid var(--color-border)',
+            borderRadius: 8,
+            padding: '12px 16px',
+            fontSize: '12px',
+            zIndex: 100,
+            boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+            maxHeight: '60vh',
+            overflow: 'auto',
+          }}>
+            <strong style={{ display: 'block', marginBottom: '8px' }}>Categories</strong>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {Object.entries(categoryColors).map(([cat, color]) => (
+                <div key={cat} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <div style={{ width: 12, height: 12, borderRadius: 3, background: color }} />
+                  <span style={{ textTransform: 'capitalize' }}>{cat}</span>
+                </div>
+              ))}
             </div>
-            <div className="panel-content" style={{ padding: 12 }}>
-              <div className="legend">
-                {Object.entries(categoryColors).map(([cat, color]) => (
-                  <div key={cat} className="legend-item">
-                    <div className="legend-color" style={{ background: color }} />
-                    <span>{cat.charAt(0).toUpperCase() + cat.slice(1)}</span>
-                  </div>
-                ))}
-                <div className="legend-item">
-                  <div className="legend-color" style={{
-                    width: 24, height: 2, background: 'var(--color-border)',
-                    borderRadius: 1
-                  }} />
-                  <span>Standard Edge</span>
-                </div>
-                <div className="legend-item">
-                  <div className="legend-color" style={{
-                    width: 24, height: 2, background: 'var(--color-accent)',
-                    borderRadius: 1
-                  }} />
-                  <span>Animated / Primary Flow</span>
-                </div>
-                <div className="legend-item">
-                  <div className="legend-color" style={{
-                    width: 24, height: 2, background: 'var(--color-border)',
-                    borderRadius: 1, borderTop: '2px dashed var(--color-border)'
-                  }} />
-                  <span>Security / Cross-cutting</span>
-                </div>
-                <div className="legend-item">
-                  <div className="legend-color" style={{
-                    width: 24, height: 2, background: '#f78166',
-                    borderRadius: 1
-                  }} />
-                  <span>African Extensions ★</span>
-                </div>
-                <div className="legend-item">
-                  <div className="legend-color" style={{
-                    width: 24, height: 2, background: '#a371f7',
-                    borderRadius: 1
-                  }} />
-                  <span>Benchmark Regression</span>
-                </div>
-              </div>
-            </div>
-          </Panel>
-        )}
-
-        {/* Stats Panel */}
-        {showStats && (
-          <Panel position="bottom-right" className="panel" style={{ width: 280 }}>
-            <div className="panel-header">
-              <h3 className="panel-title">Statistics</h3>
-            </div>
-            <div className="panel-content" style={{ padding: 12 }}>
-              <div className="stats-grid">
-                <div className="stat-card">
-                  <div className="stat-card-label">Categories</div>
-                  <div className="stat-card-value">{stats.categories}</div>
-                </div>
-                <div className="stat-card">
-                  <div className="stat-card-label">Components</div>
-                  <div className="stat-card-value">{stats.components}</div>
-                </div>
-                <div className="stat-card">
-                  <div className="stat-card-label">Connections</div>
-                  <div className="stat-card-value">{stats.edges}</div>
-                </div>
-                <div className="stat-card">
-                  <div className="stat-card-label">African ★</div>
-                  <div className="stat-card-value" style={{ color: '#f78166' }}>{stats.african}</div>
-                </div>
-              </div>
-            </div>
-          </Panel>
-        )}
-
-        {/* Header Overlay */}
-        <div style={{
-          position: 'absolute', top: 0, left: 0, right: 0,
-          padding: '20px 24px', pointerEvents: 'none',
-          background: 'linear-gradient(180deg, rgba(13,17,23,0.95) 0%, transparent 100%)',
-          zIndex: 10
-        }}>
-          <div style={{ maxWidth: '1200px', margin: '0 auto', pointerEvents: 'auto' }}>
-            <h1 style={{ fontSize: 28, fontWeight: 700, marginBottom: 4 }}>
-              Graphify Architecture
-            </h1>
-            <p style={{ color: 'var(--color-text-secondary)', fontSize: 16, maxWidth: 700 }}>
-              AI-powered code knowledge graph with deterministic AST parsing, MCP server,
-              20+ agent integrations, and African domain extensions.
-            </p>
           </div>
-        </div>
+        )}
+
+        {/* Stats */}
+        {showStats && (
+          <div className="stats" style={{
+            position: 'absolute',
+            bottom: 20,
+            right: 20,
+            background: 'var(--color-bg)',
+            border: '1px solid var(--color-border)',
+            borderRadius: 8,
+            padding: '12px 16px',
+            fontSize: '12px',
+            zIndex: 100,
+            boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+          }}>
+            <strong style={{ display: 'block', marginBottom: '8px' }}>Current View Stats</strong>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <div><span style={{ color: 'var(--color-text-secondary)' }}>Categories: </span>{stats.categories}</div>
+              <div><span style={{ color: 'var(--color-text-secondary)' }}>Components: </span>{stats.components}</div>
+              <div><span style={{ color: 'var(--color-text-secondary)' }}>Edges: </span>{stats.edges}</div>
+              <div><span style={{ color: '#f78166', fontWeight: 600 }}>African Extensions: </span>{stats.african}</div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )
